@@ -71,6 +71,14 @@ export const TEMPLATES = {
       FOOTER,
   },
 
+  appointment_no_show: {
+    urgent: true,
+    params: ["patientName", "dentistName", "when"],
+    render: (v) =>
+      `Hello ${v.patientName}, we noticed you missed your appointment with ${v.dentistName} on ${v.when}. Please contact the clinic to reschedule.` +
+      FOOTER,
+  },
+
   invoice_due: {
     params: ["dentistName", "amount", "month", "dueDate"],
     render: (v) =>

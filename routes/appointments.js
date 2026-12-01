@@ -594,6 +594,7 @@ router.put("/:id", async (req, res) => {
     // patient nothing at all — not in-app, not email — so they would simply
     // turn up to an appointment that no longer existed.
     const justCancelled = status === "cancelled" && ACTIVE.includes(current.status);
+    const justNoShow = status === "no_show" && current.status !== "no_show";
 
     const set = { updatedBy: req.user._id };
     if (date !== undefined) set.date = date;
@@ -691,6 +692,35 @@ router.put("/:id", async (req, res) => {
         appointment: appt._id,
         // No expiresAt: a cancellation is worth sending late. Better to hear it
         // after the slot has passed than to have turned up for nothing.
+      }).catch((e) => console.error("[appointments] whatsapp:", e?.message));
+    }
+
+    // Tell the patient (or guardian) that they are marked as no-show.
+    if (justNoShow) {
+      const c = appt.client;
+      const dName = await dentistNameFor(req.user);
+      const when = fmtWhen(appt.date);
+      const t = clientNotifyTarget(c);
+      const whose = c.managed ? `${c.name}'s` : "your";
+      await notifyUser(t.userId, {
+        type: "appointment_no_show",
+        title: "Appointment marked as no-show",
+        body: `Dr. ${dName} marked ${whose} appointment on ${when} as a no-show.`,
+        url: "/client",
+        email: t.email,
+      });
+
+      sendWhatsApp({
+        user: c,
+        template: "appointment_no_show",
+        values: {
+          patientName: c.managed ? c.guardianName || c.name : c.name,
+          dentistName: `Dr. ${dName}`,
+          when,
+        },
+        dedupeKey: `appointment_no_show:${appt._id}`,
+        appointment: appt._id,
+        // No expiry: send the missed-appointment notice even if it is read later.
       }).catch((e) => console.error("[appointments] whatsapp:", e?.message));
     }
 
