@@ -4,6 +4,7 @@ import Treatment from "../models/Treatment.js";
 import User from "../models/User.js";
 import { protect, clinicId } from "../middleware/auth.js";
 import { notifyClinic, notifyPatient, notifyUser } from "../utils/notify.js";
+import { sendWhatsApp } from "../utils/whatsapp/index.js";
 
 const router = express.Router();
 router.use(protect);
@@ -11,6 +12,8 @@ router.use(protect);
 const isStaff = (user) => user.role === "dentist" || user.role === "assistant";
 
 const money = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
+const whatsappMoney = (n) =>
+  `Rs ${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 
 // Tidy free-text so careless casing doesn't reach the record. We only uppercase
 // the FIRST letter of words (never lowercase the rest) so acronyms like "OPG",
@@ -25,10 +28,15 @@ const capFirst = (s) => {
 
 // Notify the patient (in-app + push + email) that a payment was collected.
 // Fire-and-forget: never block or fail the payment request on a notify error.
-async function notifyPaymentReceived(tr, amount, actor) {
+async function notifyPaymentReceived(tr, amount, actor, paymentIds = []) {
   try {
     if (!amount || amount <= 0) return;
-    const dentist = await User.findById(tr.dentist).select("name").catch(() => null);
+    const [dentist, patient] = await Promise.all([
+      User.findById(tr.dentist).select("name").catch(() => null),
+      User.findById(tr.client)
+        .select("name email managed guardian guardianName guardianEmail phoneE164")
+        .catch(() => null),
+    ]);
     const drName = dentist?.name ? `Dr. ${dentist.name}` : "your dentist";
     const settled = tr.balance <= 0;
 
@@ -38,12 +46,28 @@ async function notifyPaymentReceived(tr, amount, actor) {
       (settled
         ? "Your balance is now fully cleared — thank you!"
         : `Remaining balance: ${money(tr.balance)}.`);
-    await notifyPatient(tr.client, {
+    await notifyPatient(patient || tr.client, {
       type: "payment_received",
       title: "Payment received",
       body,
       url: "/client/treatments",
     });
+
+    if (patient && paymentIds.length) {
+      sendWhatsApp({
+        user: patient,
+        template: "payment_received",
+        values: {
+          patientName: patient.managed ? patient.guardianName || "there" : patient.name,
+          dentistName: drName,
+          amount: whatsappMoney(amount),
+          balanceText: settled
+            ? "🎉 Your balance is fully paid. Thank you!"
+            : `📌 Remaining balance: ${whatsappMoney(tr.balance)}`,
+        },
+        dedupeKey: `payment_received:${tr._id}:${paymentIds.map(String).join(":")}`,
+      }).catch((e) => console.error("[payment notify] whatsapp:", e?.message));
+    }
 
     // When an ASSISTANT collected the payment, notify the doctor (clinic owner)
     // so he's aware of money collected on his behalf.
@@ -265,7 +289,10 @@ router.post("/", async (req, res) => {
       date,
       createdBy: req.user._id,
     });
-    if (deposit > 0) notifyPaymentReceived(tr, deposit, req.user); // fire-and-forget
+    if (deposit > 0) {
+      const paymentId = tr.payments[tr.payments.length - 1]?._id;
+      notifyPaymentReceived(tr, deposit, req.user, paymentId ? [paymentId] : []); // fire-and-forget
+    }
     res.status(201).json(tr);
   } catch (err) {
     handleErr(res, err);
@@ -299,6 +326,7 @@ router.put("/:id", async (req, res) => {
     // Track how much new money was collected in this edit, so we can notify the
     // patient (only for money coming IN, not a downward correction).
     let collectedNow = 0;
+    const paymentIds = [];
 
     // Edit total collected: reconcile to the target by appending a single
     // "Adjustment" entry (positive or negative) so existing payments are never
@@ -314,6 +342,7 @@ router.put("/:id", async (req, res) => {
       const delta = Math.round((target - tr.paidAmount) * 100) / 100;
       if (delta !== 0) {
         tr.payments.push({ amount: delta, note: "Adjustment", date: new Date() });
+        if (delta > 0) paymentIds.push(tr.payments[tr.payments.length - 1]._id);
       }
       if (delta > 0) collectedNow += delta;
     }
@@ -322,13 +351,16 @@ router.put("/:id", async (req, res) => {
     if (req.body.paid === true && tr.balance > 0) {
       const settleAmount = tr.balance;
       tr.payments.push({ amount: settleAmount, note: "Settled" });
+      paymentIds.push(tr.payments[tr.payments.length - 1]._id);
       collectedNow += settleAmount;
     }
     tr.paid = tr.paidAmount >= tr.cost && tr.cost > 0;
     tr.updatedBy = req.user._id;
 
     await tr.save();
-    if (collectedNow > 0) notifyPaymentReceived(tr, collectedNow, req.user); // fire-and-forget
+    if (collectedNow > 0) {
+      notifyPaymentReceived(tr, collectedNow, req.user, paymentIds); // fire-and-forget
+    }
     res.json(tr);
   } catch (err) {
     if (err.name === "VersionError") {
@@ -391,10 +423,13 @@ router.post("/:id/payments", async (req, res) => {
     }
 
     tr.payments.push({ amount, note: req.body.note, method, date: req.body.date || new Date() });
+    const paymentId = tr.payments[tr.payments.length - 1]._id;
     tr.paid = tr.paidAmount >= tr.cost && tr.cost > 0;
     tr.updatedBy = req.user._id;
     await tr.save();
-    if (amount > 0) notifyPaymentReceived(tr, amount, req.user); // fire-and-forget; skip for a 0 log
+    if (amount > 0) {
+      notifyPaymentReceived(tr, amount, req.user, [paymentId]); // fire-and-forget; skip for a 0 log
+    }
     res.status(201).json(tr);
   } catch (err) {
     handleErr(res, err);

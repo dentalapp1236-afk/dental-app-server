@@ -18,9 +18,8 @@
 //      these, and nobody is reading that inbox.
 
 const FOOTER =
-  "\n\nThis number doesn't take replies." +
-  "\nwww.mydentalbooking.com - Bookings made easy" +
-  "\nSoon moving to www.mymedin.com";
+  "\n\n🌐 www.mydentalbooking.com — Bookings made easy" +
+  "\n🔜 Soon moving to www.mymedin.com";
 
 // `urgent` marks the messages a person is waiting on. Sends are spaced 30-60
 // seconds apart to avoid a block, so a batch of reminders can occupy the queue
@@ -32,14 +31,14 @@ export const TEMPLATES = {
     urgent: true,
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, your appointment with ${v.dentistName} is confirmed for ${v.when}.` +
+      `🦷 *Appointment confirmed with ${v.dentistName}*\n\nHello ${v.patientName},\n\n📅 Date & time: ${v.when}` +
       FOOTER,
   },
 
   appointment_reminder: {
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, a reminder that your appointment with ${v.dentistName} is tomorrow, ${v.when}.` +
+      `⏰ *Appointment reminder with ${v.dentistName}*\n\nHello ${v.patientName}, your appointment is tomorrow.\n\n📅 Date & time: ${v.when}` +
       FOOTER,
   },
 
@@ -49,7 +48,7 @@ export const TEMPLATES = {
   appointment_reminder_12h: {
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, your appointment with ${v.dentistName} is coming up — ${v.when}.` +
+      `⏰ *Appointment coming up with ${v.dentistName}*\n\nHello ${v.patientName}, your appointment is coming up.\n\n📅 Date & time: ${v.when}` +
       FOOTER,
   },
 
@@ -57,7 +56,7 @@ export const TEMPLATES = {
     urgent: true,
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, your appointment with ${v.dentistName} has been moved to ${v.when}.` +
+      `🔄 *Appointment rescheduled with ${v.dentistName}*\n\nHello ${v.patientName}, your appointment has been moved.\n\n📅 New date & time: ${v.when}` +
       FOOTER,
   },
 
@@ -67,7 +66,7 @@ export const TEMPLATES = {
     urgent: true,
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, your appointment with ${v.dentistName} on ${v.when} has been cancelled.` +
+      `❌ *Appointment cancelled with ${v.dentistName}*\n\nHello ${v.patientName}, your appointment has been cancelled.\n\n📅 Appointment time: ${v.when}` +
       FOOTER,
   },
 
@@ -75,15 +74,22 @@ export const TEMPLATES = {
     urgent: true,
     params: ["patientName", "dentistName", "when"],
     render: (v) =>
-      `Hello ${v.patientName}, we noticed you missed your appointment with ${v.dentistName} on ${v.when}. Please contact the clinic to reschedule.` +
+      `⚠️ *Missed appointment with ${v.dentistName}*\n\nHello ${v.patientName}, we noticed you missed your appointment.\n\n📅 Appointment time: ${v.when}\n\n📞 Please contact the clinic to reschedule.` +
+      FOOTER,
+  },
+
+  payment_received: {
+    urgent: true,
+    params: ["patientName", "dentistName", "amount", "balanceText"],
+    render: (v) =>
+      `💳 *Payment received — ${v.dentistName}*\n\nHello ${v.patientName},\n\n💰 Amount received: ${v.amount}\n${v.balanceText}` +
       FOOTER,
   },
 
   invoice_due: {
     params: ["dentistName", "amount", "month", "dueDate"],
     render: (v) =>
-      `Hello ${v.dentistName}, your MyDentalBooking invoice for ${v.month} (${v.amount}) is due on ${v.dueDate}.` +
-      `\n\nYou can view it and the bank details in the app in Invoices tab.`,
+      `🧾 *Invoice due*\n\nHello ${v.dentistName},\n\n📄 Invoice period: ${v.month}\n💰 Amount: ${v.amount}\n📅 Due date: ${v.dueDate}\n\n📲 View the invoice and bank details in the app under *Invoices*.`,
   },
 };
 

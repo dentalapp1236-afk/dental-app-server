@@ -10,7 +10,8 @@
 //
 // Templates: appointment_confirmed, appointment_reminder,
 //            appointment_reminder_12h, appointment_rescheduled,
-//            appointment_cancelled, invoice_due
+//            appointment_cancelled, appointment_no_show,
+//            payment_received, invoice_due
 //
 import "dotenv/config";
 import { sendText, sessionStatus, configured } from "../utils/whatsapp/waha.js";
@@ -68,6 +69,17 @@ const SAMPLES = {
     patientName: "there",
     dentistName: "Dr. Ahmad Shamim (TEST)",
     when: fmtWhen(tomorrow),
+  },
+  appointment_no_show: {
+    patientName: "there",
+    dentistName: "Dr. Ahmad Shamim (TEST)",
+    when: fmtWhen(tomorrow),
+  },
+  payment_received: {
+    patientName: "there",
+    dentistName: "Dr. Ahmad Shamim (TEST)",
+    amount: "Rs 1,000",
+    balanceText: "📌 Remaining balance: Rs 2,000",
   },
   invoice_due: {
     dentistName: "Dr Ahmad Shamim",
